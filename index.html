@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Potong Buah Neon — Zenoners Games</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;background:#0a0618;overflow:hidden;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif}
+#wrap{position:relative;width:100%;height:100%;max-width:520px;margin:0 auto;background:#0a0618}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:8px 64px;color:#fff;font-weight:800;font-size:16px;text-shadow:2px 2px 0 #000;pointer-events:none;z-index:5;text-align:center}
+#hud .lab{color:#ffd93d;font-size:11px;letter-spacing:1px}
+.topbtn{position:absolute;top:8px;z-index:7;width:44px;height:44px;border-radius:50%;border:2px solid rgba(255,255,255,.4);background:rgba(21,14,46,.65);color:#fff;font-size:18px;cursor:pointer}
+#mute{right:10px}#pauseBtn{left:10px}
+#overlay{position:absolute;inset:0;z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,6,24,.82);color:#fff;text-align:center;padding:22px}
+#overlay h1{font-size:32px;letter-spacing:1px;color:#39ff9c;text-shadow:0 0 14px rgba(57,255,156,.6),3px 3px 0 #000;margin-bottom:10px;line-height:1.15}
+#overlay p{font-size:15px;line-height:1.55;color:#e8e6ff;max-width:380px;margin-bottom:14px}
+#overlay .ctl{font-size:13px;color:#a79fd6}
+#overlay button{background:#39ff9c;color:#04240f;border:0;border-radius:12px;padding:14px 36px;font-size:18px;font-weight:800;cursor:pointer;box-shadow:0 4px 0 #1d9e5f}
+#overlay button:active{transform:translateY(3px);box-shadow:0 1px 0 #1d9e5f}
+.hidden{display:none!important}
+</style></head><body>
+<div id="wrap">
+<canvas id="cv" width="480" height="600"></canvas>
+<div id="hud"><div><div class="lab">SKOR</div><div id="hScore">0</div></div>
+<div><div class="lab" id="hInfoLab">INFO</div><div id="hInfo">-</div></div>
+<div><div class="lab">TERBAIK</div><div id="hBest">0</div></div></div>
+<button class="topbtn" id="pauseBtn" title="Jeda">⏸</button>
+<button class="topbtn" id="mute" title="Suara">🔊</button>
+<div id="overlay"><h1 id="ovTitle"></h1><p id="ovText"></p><p class="ctl" id="ovCtl"></p>
+<button id="btnStart">▶ MAIN</button><p id="ovBest" style="margin-top:14px;font-size:13px;color:#ffd93d"></p></div>
+</div>
+<script>
+'use strict';
+var cv=document.getElementById('cv'),ctx=cv.getContext('2d'),W=480,H=600;
+var SLUG='potong-buah-neon',state='menu',score=0,best=+(localStorage.getItem('zg-'+SLUG)||0),muted=false,AC=null,keys={};
+document.getElementById('hBest').textContent=best;
+function beep(f,d,type){if(muted)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();var o=AC.createOscillator(),g=AC.createGain();o.type=type||'square';o.frequency.value=f;g.gain.setValueAtTime(.07,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+(d||.09));o.connect(g);g.connect(AC.destination);o.start();o.stop(AC.currentTime+(d||.09));}catch(e){}}
+function jingle(win){var n=win?[523,659,784,1047]:[392,330,262,196];n.forEach(function(f,i){setTimeout(function(){beep(f,.16)},i*130)});}
+function setScore(v){score=v;document.getElementById('hScore').textContent=score;}
+function addScore(v){setScore(score+v);}
+function setInfo(lab,v){document.getElementById('hInfoLab').textContent=lab;document.getElementById('hInfo').textContent=v;}
+function rr(x,y,w,h,r,fill){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}}
+function txt(s,x,y,size,color,align){ctx.fillStyle=color||'#fff';ctx.font='800 '+(size||16)+'px "Segoe UI",Roboto,Arial,sans-serif';ctx.textAlign=align||'center';ctx.textBaseline='middle';ctx.fillText(s,x,y);}
+function bg(){var g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#150e2e');g.addColorStop(1,'#0a0618');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+for(var i=0;i<40;i++){ctx.fillStyle='rgba(255,255,255,'+(0.12+((i*37)%10)/40)+')';ctx.fillRect((i*97)%W,(i*61)%H,2,2);}}
+function showOverlay(title,text,btn){document.getElementById('ovTitle').innerHTML=title;document.getElementById('ovText').innerHTML=text;
+document.getElementById('ovCtl').innerHTML=GAME.ctl;document.getElementById('btnStart').textContent=btn;
+document.getElementById('ovBest').textContent=best>0?'🏆 Skor terbaik: '+best:'';document.getElementById('overlay').classList.remove('hidden');}
+function hideOverlay(){document.getElementById('overlay').classList.add('hidden');}
+function startGame(){setScore(0);GAME.reset();state='play';hideOverlay();beep(660,.08);}
+function endGame(title,msg,win){state='over';if(score>best){best=score;localStorage.setItem('zg-'+SLUG,best);document.getElementById('hBest').textContent=best;}
+jingle(!!win);showOverlay(title,msg+'<br><br>⭐ Skor kamu: <b>'+score+'</b>','↻ MAIN LAGI');}
+function togglePause(){if(state==='play'){state='pause';showOverlay('⏸ JEDA','Istirahat dulu sebentar. Skor kamu aman!','▶ LANJUT');}
+else if(state==='pause'){state='play';hideOverlay();}}
+document.getElementById('btnStart').addEventListener('click',function(){if(state==='pause')togglePause();else startGame();});
+document.getElementById('pauseBtn').addEventListener('click',togglePause);
+document.getElementById('mute').addEventListener('click',function(){muted=!muted;this.textContent=muted?'🔇':'🔊';});
+function pos(e){var r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*H/r.height};}
+cv.addEventListener('pointerdown',function(e){e.preventDefault();var p=pos(e);if(state==='play'&&GAME.tap)GAME.tap(p.x,p.y);});
+cv.addEventListener('pointermove',function(e){var p=pos(e);if(state==='play'&&GAME.move)GAME.move(p.x,p.y);});
+cv.addEventListener('pointerup',function(e){var p=pos(e);if(state==='play'&&GAME.up)GAME.up(p.x,p.y);});
+document.addEventListener('keydown',function(e){var k=e.key.toLowerCase();keys[k]=true;
+if([' ','arrowup','arrowdown','arrowleft','arrowright'].indexOf(k)>=0)e.preventDefault();
+if(k==='p'||k==='escape'){togglePause();return;}
+if(k==='m'){document.getElementById('mute').click();return;}
+if(state!=='play'&&state!=='pause'&&(k===' '||k==='enter')){startGame();return;}
+if(state==='play'&&GAME.key)GAME.key(k);});
+document.addEventListener('keyup',function(e){keys[e.key.toLowerCase()]=false;});
+
+var GAME={title:'🍉 POTONG BUAH<br>NEON',desc:'Buah-buahan meluncur ke langit! <b>Geser</b> jarimu (atau mouse) menembus buah untuk mengirisnya. Buah emas ⭐ bernilai besar, tapi <b>bom</b> 💣 mengakhiri permainan. Tiga buah lolos = selesai!',
+ctl:'HP: geser jari &nbsp;•&nbsp; Komputer: mouse &nbsp;•&nbsp; P = jeda',
+fruits:[{e:'🍉',p:10},{e:'🍎',p:10},{e:'🍊',p:10},{e:'🍋',p:15},{e:'🍇',p:15},{e:'🍓',p:20},{e:'🥝',p:20},{e:'⭐',p:50}],
+objs:[],parts:[],trail:[],spawnT:0,lives:3,sliced:0,time:0,lastX:-1,lastY:-1,msg:'',msgT:0,
+reset:function(){this.objs=[];this.parts=[];this.trail=[];this.spawnT=.3;this.lives=3;
+this.sliced=0;this.time=0;this.lastX=-1;this.msg='';setInfo('NYAWA','❤️❤️❤️');},
+spawn:function(){var bomb=Math.random()<.14;
+var f=this.fruits[Math.floor(Math.random()*(Math.random()<.12?8:7))];
+this.objs.push({x:60+Math.random()*360,y:640,vx:(Math.random()-.5)*170,
+vy:-(560+Math.random()*170),e:bomb?'💣':f.e,p:bomb?0:f.p,bomb:bomb,rot:Math.random()*6,vr:(Math.random()-.5)*4});},
+sliceAt:function(x,y){if(this.lastX<0){this.lastX=x;this.lastY=y;return;}
+for(var i=this.objs.length-1;i>=0;i--){var o=this.objs[i];
+var dx=x-this.lastX,dy=y-this.lastY,len2=dx*dx+dy*dy||1;
+var t=Math.max(0,Math.min(1,((o.x-this.lastX)*dx+(o.y-this.lastY)*dy)/len2));
+var px=this.lastX+t*dx-o.x,py=this.lastY+t*dy-o.y;
+if(px*px+py*py<42*42){
+if(o.bomb){this.burst(o.x,o.y,'#ff4757');beep(120,.4,'sawtooth');
+endGame('💣 BOOM!','Kamu mengiris '+this.sliced+' buah sebelum kena bom. '+(this.sliced>=25?'Refleks pisau neon kelas master!':this.sliced>=14?'Hampir saja, jauhi yang hitam!':'Bom itu bukan buah, hati-hati ya!'),this.sliced>=14);return;}
+this.sliced++;addScore(o.p);beep(900+Math.random()*400,.06);
+this.burst(o.x,o.y,'#39ff9c');this.objs.splice(i,1);}}
+this.lastX=x;this.lastY=y;},
+burst:function(x,y,col){for(var i=0;i<12;i++){var a=Math.random()*6.28,s=60+Math.random()*170;
+this.parts.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-60,life:.55,col:col});}},
+update:function(dt){this.time+=dt;this.spawnT-=dt;
+if(this.spawnT<=0){this.spawnT=Math.max(.38,.95-this.time*.008);
+var n=1+(Math.random()<.4?1:0)+(this.time>35&&Math.random()<.35?1:0);
+for(var s=0;s<n;s++)this.spawn();}
+for(var i=this.objs.length-1;i>=0;i--){var o=this.objs[i];
+o.vy+=620*dt;o.x+=o.vx*dt;o.y+=o.vy*dt;o.rot+=o.vr*dt;
+if(o.x<30){o.x=30;o.vx=Math.abs(o.vx);}if(o.x>450){o.x=450;o.vx=-Math.abs(o.vx);}
+if(o.y>660&&o.vy>0){this.objs.splice(i,1);
+if(!o.bomb){this.lives--;beep(220,.18,'sawtooth');
+setInfo('NYAWA','❤️'.repeat(Math.max(0,this.lives))||'-');
+this.msg='Buah lolos! Sisa nyawa '+Math.max(0,this.lives);this.msgT=.9;
+if(this.lives<=0)endGame('🍉 PISAU TUMPUL!','Kamu mengiris '+this.sliced+' buah. '+(this.sliced>=25?'Tanganmu secepat kilat neon!':this.sliced>=14?'Sedikit lagi jadi master buah!':'Geser lebih lebar, jangan biarkan buah jatuh!'),this.sliced>=14);}}}
+for(var j=this.parts.length-1;j>=0;j--){var p=this.parts[j];
+p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt;p.life-=dt;
+if(p.life<=0)this.parts.splice(j,1);}
+for(var k=this.trail.length-1;k>=0;k--){this.trail[k].life-=dt;
+if(this.trail[k].life<=0)this.trail.splice(k,1);}
+this.msgT=Math.max(0,this.msgT-dt);},
+tap:function(x,y){this.lastX=x;this.lastY=y;this.trail.push({x:x,y:y,life:.18});},
+move:function(x,y){this.trail.push({x:x,y:y,life:.18});this.sliceAt(x,y);},
+up:function(){this.lastX=-1;},
+key:function(k){if(k===' '){var o=this.objs.filter(function(z){return !z.bomb;})[0];
+if(o){this.lastX=o.x-40;this.lastY=o.y;this.sliceAt(o.x+40,o.y);this.lastX=-1;}}},
+draw:function(){txt('🍉 POTONG BUAH NEON',W/2,76,24,'#ffd93d');
+txt('Teriris: '+this.sliced+'  •  '+'❤️'.repeat(Math.max(0,this.lives)),W/2,106,17,'#fff');
+if(this.msgT>0)txt(this.msg,W/2,136,17,'#ff8fa3');
+for(var i=0;i<this.objs.length;i++){var o=this.objs[i];
+ctx.save();ctx.translate(o.x,o.y);ctx.rotate(o.rot);
+ctx.font='52px serif';ctx.textAlign='center';ctx.textBaseline='middle';
+ctx.fillText(o.e,0,0);ctx.restore();}
+for(var j=0;j<this.parts.length;j++){var p=this.parts[j];
+ctx.globalAlpha=Math.max(0,p.life*1.8);ctx.fillStyle=p.col;
+ctx.beginPath();ctx.arc(p.x,p.y,5,0,7);ctx.fill();ctx.globalAlpha=1;}
+if(this.trail.length>1){ctx.strokeStyle='rgba(57,255,156,.85)';ctx.lineWidth=5;
+ctx.lineCap='round';ctx.beginPath();ctx.moveTo(this.trail[0].x,this.trail[0].y);
+for(var k=1;k<this.trail.length;k++)ctx.lineTo(this.trail[k].x,this.trail[k].y);
+ctx.stroke();}
+txt('Geser jari untuk mengiris — jauhi 💣!',W/2,578,14,'#a79fd6');}};
+
+showOverlay(GAME.title,GAME.desc,'▶ MAIN');
+if(location.search.indexOf('auto=1')>=0)startGame();
+var last=performance.now();
+function loop(now){var dt=Math.min(.05,(now-last)/1000);last=now;
+if(state==='play'&&GAME.update)GAME.update(dt);
+bg();if(state!=='menu'&&GAME.draw)GAME.draw();
+if(state==='pause')txt('⏸',W/2,H/2,60,'#ffd93d');
+requestAnimationFrame(loop);}
+requestAnimationFrame(loop);
+</script></body></html>
